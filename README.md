@@ -13,6 +13,8 @@
 
 在线试玩：https://iamaddy.github.io/pixel-parallax-runner/
 
+制作过程：[docs/ARTICLE.md](docs/ARTICLE.md)，讲这个小游戏是怎么一步步做出来的、踩了哪些坑。
+
 本地运行没有依赖，也不用构建。需要一个本地静态服务器（直接双击打开 html，浏览器会因为跨域限制读不了图片像素）：
 
 ```sh
