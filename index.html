@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>像素纵深实验室</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+QingKe+HuangYou&family=Noto+Sans+SC:wght@400;700&display=swap">
+<style>
+/* Layout: the game screen on top, a row of four technique switches under it, like a game's debug panel. Single dark look. */
+:root {
+  --bg: #141B2B; --panel: #1E2940; --line: #33456A; --fg: #EEF2FA; --muted: #9AA8C4;
+  --gold: #FFC845; --sky: #5AA8F0; --green: #4DBF6A; --red: #E2483D;
+  --display: "ZCOOL QingKe HuangYou", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: dark;
+}
+html, body { background: var(--bg); color: var(--fg); }
+body { margin: 0; font-family: var(--body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 5vw, 44px); line-height: 1.1; margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--gold); }
+.sub { color: var(--muted); margin: 0; }
+.screen { position: relative; border: 4px solid var(--fg); background: #9FD0F2; box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--line); }
+canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; touch-action: none; }
+.hud { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.tag { font: 700 12px/1 var(--body); padding: 6px 8px; background: rgba(20,27,43,.82); border: 2px solid var(--fg); }
+.tag b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.pad { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
+.pad button { width: 52px; height: 44px; font: 700 20px/1 var(--body); color: var(--fg); background: rgba(20,27,43,.82); border: 3px solid var(--fg); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad button:active, .pad button.on { background: var(--gold); color: var(--bg); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { font: 700 14px/1 var(--body); color: var(--fg); background: var(--panel); border: 2px solid var(--line); padding: 10px 14px; cursor: pointer; }
+.btn:hover { border-color: var(--fg); }
+.btn.primary { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+.hint { color: var(--muted); font-size: 13px; margin-left: auto; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 860px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .grid { grid-template-columns: minmax(0, 1fr); } .hint { margin-left: 0; } }
+.card { background: var(--panel); border: 2px solid var(--line); padding: 14px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.card.off { opacity: .72; }
+.card label.sw { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.num { font: 400 22px/1 var(--display); width: 30px; height: 30px; display: grid; place-items: center; background: var(--gold); color: var(--bg); flex: none; }
+.card.off .num { background: var(--line); color: var(--fg); }
+.name { font-weight: 700; font-size: 16px; flex: 1; }
+.card p { margin: 0; color: var(--muted); font-size: 13px; }
+.card .val { font-size: 13px; font-variant-numeric: tabular-nums; }
+.card .val b { color: var(--gold); }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); flex: none; }
+input[type=range] { width: 100%; accent-color: var(--gold); }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+footer { color: var(--muted); font-size: 12px; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>像素<span>纵深</span>实验室</h1>
+    <p class="sub">2D 只有一个平面。逐个关掉下面四招，看画面怎么变“扁”。</p>
+  </header>
+
+  <div class="screen">
+    <canvas id="cv" width="960" height="540" aria-label="像素横版场景，主角在奔跑"></canvas>
+    <div class="hud"><span class="tag">远景对比度 <b id="hudC">—</b></span><span class="tag">已开 <b id="hudN">4</b>/4 招</span></div>
+    <div class="pad"><button id="bl" aria-label="向左跑">◀</button><button id="br" aria-label="向右跑">▶</button></div>
+  </div>
+
+  <div class="bar">
+    <button class="btn primary" id="allOn">四招全开</button>
+    <button class="btn" id="allOff">全部关掉</button>
+    <label class="btn"><input type="checkbox" id="auto" checked> 自动奔跑</label>
+    <span class="hint">键盘 ← → 或 A D 控制方向</span>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="c1">
+      <label class="sw"><span class="num">1</span><span class="name">多层视差</span><input type="checkbox" id="t1" checked></label>
+      <p>远的层移动慢，近的层移动快。关掉后所有层同速，像一张贴在墙上的画。</p>
+      <div class="val">天空 ×0.03 · 远景 ×0.12 · 中景 ×0.4 · 地面 ×1</div>
+    </div>
+    <div class="card" id="c2">
+      <label class="sw"><span class="num">2</span><span class="name">大气透视</span><input type="checkbox" id="t2" checked></label>
+      <p>越远越淡、越偏蓝、对比越低。拖动看远景怎么“退”到后面去。</p>
+      <input type="range" id="haze" min="0" max="100" value="100" aria-label="空气厚度">
+      <div class="val">空气厚度 <b id="hazeV">100%</b></div>
+    </div>
+    <div class="card" id="c3">
+      <label class="sw"><span class="num">3</span><span class="name">大小与细节</span><input type="checkbox" id="t3" checked></label>
+      <p>同一棵树放在三个距离。越远越小，像素也真的越少，不是把大图缩小显示。</p>
+      <div class="val" id="treeV">96 / 40 / 18 像素高</div>
+    </div>
+    <div class="card" id="c4">
+      <label class="sw"><span class="num">4</span><span class="name">前后遮挡</span><input type="checkbox" id="t4" checked></label>
+      <p>近处的东西要挡住远处的。关掉后，路边的大树被画到了中景后面，水道桥反而压在它身上，谁前谁后就乱了。</p>
+      <div class="val" id="occV">大树画在中景前面</div>
+    </div>
+  </div>
+
+  <footer>美术由 AI 绘制后统一到同一像素网格；所有效果都在浏览器里实时计算。</footer>
+</div>
+
+<script>
+(() => {
+  const LH = 300, G = 250;                       // world height and walk line, in art pixels
+  const FACT = { sky: .03, far: .12, mid: .4, ground: 1 };
+  const SPEED = 90, STRIDE = 9;                  // art px per second; the stance foot moves 9 px per run frame
+  const SKY = [159, 208, 242];
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return c; };
+  const load = n => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = `assets/lr_${n}.png`; });
+  const mirror = img => { const c = mk(img.width * 2, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0); g.translate(img.width * 2, 0); g.scale(-1, 1); g.drawImage(img, 0, 0); return c; };
+  // the castle sits at the right edge of the far art; mirror only the castle-free part so one castle shows per tile
+  // tile = [image | castle-free part mirrored | castle-free part | mirrored again]: every seam matches, one castle per 706 px
+  const farTile = (img, cut = 150) => { const w = img.width, c = mk(w + cut * 3, img.height), g = c.getContext('2d'), part = (x, flip) => { g.save(); g.translate(flip ? x + cut : x, 0); g.scale(flip ? -1 : 1, 1); g.drawImage(img, 0, 0, cut, img.height, 0, 0, cut, img.height); g.restore(); };
+    g.drawImage(img, 0, 0); part(w, true); part(w + cut, false); part(w + cut * 2, true); return c; };
+  function haze(src, k) { // blend toward the sky colour and squash contrast
+    const c = mk(src.width, src.height), g = c.getContext('2d'); g.drawImage(src, 0, 0); if (!k) return c;
+    const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const L = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11;
+      for (let j = 0; j < 3; j++) { const a = p[i + j] + (L - p[i + j]) * k * .5; p[i + j] = a + (SKY[j] - a) * k; } }
+    g.putImageData(d, 0, 0); return c;
+  }
+  function contrast(c) { const p = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, s = 0, s2 = 0;
+    for (let i = 0; i < p.length; i += 4) { if (p[i + 3] < 200) continue; const L = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11; n++; s += L; s2 += L * L; } const m = s / n; return Math.sqrt(s2 / n - m * m); }
+  function pixelate(img, n) { // redraw on an n-pixel-tall grid: genuinely fewer pixels
+    const w = Math.max(1, Math.round(n * img.width / img.height)), c = mk(w, n), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(img, 0, 0, w, n);
+    const d = g.getImageData(0, 0, w, n); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 120 ? 255 : 0; g.putImageData(d, 0, 0); return c;
+  }
+
+  const A = {};
+  const st = { cam: 0, dist: 0, dir: 1, hold: 0, t1: true, t2: true, t3: true, t4: true, hk: 1, auto: true };
+
+  async function init() {
+    const [sky, far, mid, ground, under, fg, ...run] = await Promise.all(['sky', 'far', 'mid', 'ground', 'under', 'fg', 'run0', 'run1', 'run2', 'run3', 'run4', 'run5'].map(load));
+    A.sky = mirror(sky); A.far = farTile(far); A.mid = mirror(mid); A.ground = mirror(ground); A.under = mirror(under);
+    const tree = mk(160, fg.height); tree.getContext('2d').drawImage(fg, 0, 0, 160, fg.height, 0, 0, 160, fg.height);
+    // the big tree stands on the walk line, so it belongs to the ground layer (behind the hero)
+    A.treeG = mk(A.ground.width * 2, fg.height); // one tree per two ground tiles, so the landmark never shows twice
+    A.treeG.getContext('2d').drawImage(tree, 300, 0);
+    // the far forest continues below the far art (seen through the aqueduct arches): repeat its lower forest band
+    const band = (src) => { const c = mk(src.width, 62); c.getContext('2d').drawImage(src, 0, 108, src.width, 62, 0, 0, src.width, 62); return c; };
+    A.farLow = band(A.far);
+    A.hazy = { far: haze(A.far, .45), mid: haze(A.mid, .14), farLow: haze(A.farLow, .45) };
+    A.cClear = contrast(A.far); A.cHazy = contrast(A.hazy.far);
+    A.run = run;
+    // technique 3: the same tree at three distances
+    const trunk = trimTree(tree);
+    A.trees = { small: haze(pixelate(trunk, 18), .45), mid: haze(pixelate(trunk, 40), .2), bigFar: haze(pixelate(trunk, 96), .45), bigMid: haze(pixelate(trunk, 96), .2) };
+    $('treeV').textContent = `近 96 · 中 40 · 远 18 像素高`;
+    updateHud();
+    requestAnimationFrame(loop);
+  }
+  function trimTree(src) { // crop the tree to its opaque bounds
+    const g = src.getContext('2d'), d = g.getImageData(0, 0, src.width, src.height).data; let x0 = src.width, y0 = src.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) if (d[(y * src.width + x) * 4 + 3] > 120) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const c = mk(x1 - x0 + 1, y1 - y0 + 1); c.getContext('2d').drawImage(src, -x0, -y0); return c;
+  }
+
+  // ---- rendering: art on one pixel grid, each layer's offset placed at screen resolution (no judder) ----
+  let S = 2, LW = 480;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3), w = cv.parentElement.clientWidth * dpr;
+    const h = Math.min(w * .56, window.innerHeight * .62 * dpr);
+    // device px per art px, a whole number so every art pixel is the same size; the view is at most 520 art px wide
+    S = Math.max(1, Math.round(h / LH), Math.ceil(w / 520));
+    LW = Math.ceil(w / S);
+    cv.width = Math.round(w); cv.height = LH * S;
+  }
+  window.addEventListener('resize', resize);
+
+  function tile(img, f, y, dx, alphaImg, a) {
+    const iw = img.width, off = ((st.cam * f + dx) % iw + iw) % iw, px = v => Math.round(v * S) / S;
+    for (let x = -off; x < LW; x += iw) { const X = px(x); ctx.drawImage(img, X, y); if (alphaImg && a > 0) { ctx.globalAlpha = a; ctx.drawImage(alphaImg, X, y); ctx.globalAlpha = 1; } }
+  }
+  function placed(img, f, wx, baseY, period) { // a single sprite in a layer moving at factor f, repeating every `period` art px
+    const sx = ((wx - st.cam * f) % period + period) % period - 60, px = v => Math.round(v * S) / S;
+    ctx.drawImage(img, px(sx - img.width / 2), baseY - img.height + 1);
+  }
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false;
+    const P = st.t1 ? FACT : { sky: 1, far: 1, mid: 1, ground: 1 }, hk = st.t2 ? st.hk : 0;
+    ctx.fillStyle = '#9FD0F2'; ctx.fillRect(0, 0, LW, LH);
+    tile(A.sky, P.sky, 0, 0);
+    const gr = ctx.createLinearGradient(0, 118, 0, 146); gr.addColorStop(0, 'rgba(159,208,242,0)'); gr.addColorStop(1, '#9FD0F2'); ctx.fillStyle = gr; ctx.fillRect(0, 118, LW, 30);
+    tile(A.far, P.far, G - 248, -51, A.hazy.far, hk);
+    ctx.fillStyle = '#2F6F55'; ctx.fillRect(0, G - 248 + 169, LW, LH);
+    for (let y = G - 248 + 169; y < G + 10; y += 62) tile(A.farLow, P.far, y, -51, A.hazy.farLow, hk);
+    if (st.t3 || true) { // distant trees in the far layer
+      const img = st.t3 ? A.trees.small : A.trees.bigFar; placed(img, P.far, 160, G - 110, A.far.width); // roots inside the far forest band
+    }
+    // technique 4: the big tree is nearer than the mid layer, so it is drawn after it. Switched off, it is drawn first and the aqueduct covers it.
+    if (!st.t4) tile(A.treeG, P.ground, G - 163, 0);
+    tile(A.mid, P.mid, G - 162, 60, A.hazy.mid, hk);
+    { const img = st.t3 ? A.trees.mid : A.trees.bigMid; placed(img, P.mid, 330, G + 2, A.mid.width); } // roots in the mid forest, hidden behind the path's grass edge
+    tile(A.under, P.ground, G + 10, 0); tile(A.ground, P.ground, G - 139, 0); if (st.t4) tile(A.treeG, P.ground, G - 163, 0);
+    // hero: the run frame follows distance travelled, so the stance foot stays planted on the ground
+    const moving = st.hold || st.auto, n = moving ? Math.floor(st.dist / STRIDE) % 6 : 1, fr = A.run[n], hx = Math.round(LW * .32);
+    ctx.fillStyle = 'rgba(20,30,20,.28)'; ctx.fillRect(hx - 8, G, 16, 1); ctx.fillRect(hx - 6, G + 1, 12, 1);
+    ctx.save(); ctx.translate(hx, 0); ctx.scale(st.dir, 1); ctx.drawImage(fr, -(fr.width >> 1), G - fr.height + 1); ctx.restore();
+  }
+  let last = 0;
+  function loop(ts) {
+    const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
+    const dir = st.hold || (st.auto ? st.dir : 0);
+    if (dir) { st.dir = dir; st.cam += dir * SPEED * dt; st.dist += SPEED * dt; }
+    draw(); requestAnimationFrame(loop);
+  }
+
+  // ---- controls ----
+  function updateHud() {
+    const k = st.t2 ? st.hk : 0, c = A.cClear ? (A.cClear + (A.cHazy - A.cClear) * k) / A.cClear : 1;
+    $('hudC').textContent = Math.round(c * 100) + '%';
+    $('hazeV').textContent = Math.round(st.hk * 100) + '%';
+    $('occV').textContent = st.t4 ? '大树画在中景前面' : '大树画在中景后面';
+    const on = [st.t1, st.t2, st.t3, st.t4]; $('hudN').textContent = on.filter(Boolean).length;
+    on.forEach((v, i) => $('c' + (i + 1)).classList.toggle('off', !v));
+  }
+  ['t1', 't2', 't3', 't4'].forEach(id => $(id).addEventListener('change', e => { st[id] = e.target.checked; updateHud(); }));
+  $('haze').addEventListener('input', e => { st.hk = e.target.value / 100; updateHud(); });
+  $('auto').addEventListener('change', e => { st.auto = e.target.checked; });
+  const setAll = v => { ['t1', 't2', 't3', 't4'].forEach(id => { st[id] = v; $(id).checked = v; }); updateHud(); };
+  $('allOn').addEventListener('click', () => setAll(true));
+  $('allOff').addEventListener('click', () => setAll(false));
+  const keys = new Set();
+  const fromKeys = () => { st.hold = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); };
+  addEventListener('keydown', e => { const k = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r' }[e.key]; if (k && !e.target.closest?.('input[type=range]')) { keys.add(k); fromKeys(); e.preventDefault(); } });
+  addEventListener('keyup', e => { const k = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r' }[e.key]; if (k) { keys.delete(k); fromKeys(); } });
+  [['bl', 'l'], ['br', 'r']].forEach(([id, k]) => { const b = $(id);
+    const down = e => { e.preventDefault(); keys.add(k); b.classList.add('on'); fromKeys(); }, up = () => { keys.delete(k); b.classList.remove('on'); fromKeys(); };
+    b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up); });
+
+  resize();
+  init().catch(() => { ctx.fillStyle = '#E2483D'; ctx.font = '16px sans-serif'; ctx.fillText('素材没有加载出来，请刷新页面重试。', 20, 40); });
+})();
+</script>
+</body>
+</html>
